@@ -1,164 +1,101 @@
-# 🌿 PlantGuard AI — Détection de Maladies des Plantes
+# PlantGuard AI - Détection de maladies des plantes
 
-> Système de diagnostic des maladies végétales par intelligence artificielle  
-> **Auteur : Brejnev AKOUMANI**
+Application de vision par ordinateur qui identifie la maladie d'une plante à partir d'une photo de feuille : 9 espèces, 29 classes (maladies et feuilles saines).
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://plantguard-ai-1.streamlit.app/)
+**[Voir la démo en ligne](https://plantguard-ai-1.streamlit.app/)**
 
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![TensorFlow](https://img.shields.io/badge/TensorFlow-2.13-orange)
-![Accuracy](https://img.shields.io/badge/Accuracy-98.94%25-brightgreen)
 ![Streamlit](https://img.shields.io/badge/Streamlit-Cloud-red)
-![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
----
+## Résultats
 
-## 📋 Description
+| Métrique (jeu de test) | Score |
+|---|---|
+| Accuracy | 98,94 % |
+| F1-score | 0,99 |
+| Précision | 0,99 |
+| Rappel | 0,99 |
 
-PlantGuard AI est une application de Computer Vision qui détecte automatiquement
-les maladies des plantes à partir d'une photo de feuille.
+Les classes les plus difficiles sont les maladies de la tomate (Early Blight, Septoria, Late Blight), dont les symptômes se ressemblent beaucoup, même pour un expert.
 
-Le modèle est basé sur **EfficientNetB0** avec Transfer Learning et Fine-Tuning
-en 2 phases, entraîné sur le dataset **PlantVillage (Updated)**.
+| Classe | F1-score |
+|---|---|
+| Tomate - Early Blight | 0,95 |
+| Tomate - Septoria Leaf Spot | 0,96 |
+| Maïs - Cercospora Leaf Spot | 0,96 |
+| Fraise - Leaf Scorch | 1,00 |
+| Cerise - Powdery Mildew | 1,00 |
 
----
+Courbes d'apprentissage : [`training_curves.png`](training_curves.png). Matrice de confusion : [`confusion_matrix.png`](confusion_matrix.png).
 
-## 🎯 Performances
+## Limites
 
-| Métrique  | Score  |
-|-----------|--------|
-| Accuracy  | 98.94% |
-| F1-Score  | 0.99   |
-| Précision | 0.99   |
-| Rappel    | 0.99   |
+Ces scores sont mesurés sur PlantVillage, dont les photos sont prises en conditions contrôlées (fond uni, feuille isolée). Sur des photos de terrain, les performances baissent nettement : c'est un écart de domaine connu sur ce jeu de données. L'application en tient compte avec deux seuils de confiance :
 
-> ⚠️ **Note** : Ces performances sont mesurées sur le test set de PlantVillage
-> (conditions contrôlées). En conditions réelles (photos terrain), un domain shift
-> peut réduire les performances. Un seuil de confiance de 50% minimum est appliqué
-> pour éviter les faux diagnostics.
+- au-dessus de 80 % : diagnostic affiché comme fiable ;
+- entre 50 et 80 % : diagnostic probable, à confirmer ;
+- en dessous de 50 % : aucun diagnostic n'est proposé.
 
----
+## Données
 
-## 🌱 Espèces supportées
+- Source : [PlantVillage Dataset (Updated)](https://www.kaggle.com/datasets/tushar5harma/plant-village-dataset-updated), 67 111 images, 29 classes.
+- Découpage stratifié : 70 % entraînement, 15 % validation, 15 % test.
 
 | Espèce | Classes |
-|--------|---------|
-| 🍎 Pomme | Apple Scab, Black Rot, Cedar Apple Rust, Healthy |
-| 🌶️ Poivron | Bacterial Spot, Healthy |
-| 🍒 Cerise | Powdery Mildew, Healthy |
-| 🌽 Maïs | Cercospora Leaf Spot, Common Rust, Northern Leaf Blight, Healthy |
-| 🍇 Raisin | Black Rot, Esca, Leaf Blight, Healthy |
-| 🍑 Pêche | Bacterial Spot, Healthy |
-| 🥔 Pomme de terre | Early Blight, Late Blight, Healthy |
-| 🍓 Fraise | Leaf Scorch, Healthy |
-| 🍅 Tomate | Bacterial Spot, Early Blight, Late Blight, Septoria, Yellow Leaf Curl, Healthy |
+|---|---|
+| Pomme | Apple Scab, Black Rot, Cedar Apple Rust, saine |
+| Poivron | Bacterial Spot, saine |
+| Cerise | Powdery Mildew, saine |
+| Maïs | Cercospora Leaf Spot, Common Rust, Northern Leaf Blight, saine |
+| Raisin | Black Rot, Esca, Leaf Blight, saine |
+| Pêche | Bacterial Spot, saine |
+| Pomme de terre | Early Blight, Late Blight, saine |
+| Fraise | Leaf Scorch, saine |
+| Tomate | Bacterial Spot, Early Blight, Late Blight, Septoria, Yellow Leaf Curl, saine |
 
----
+## Modèle
 
-## 🏗️ Architecture du Modèle
+Transfer learning à partir d'EfficientNetB0 pré-entraîné sur ImageNet, en deux phases :
+
+1. **Extraction de caractéristiques** : base gelée, 10 epochs, taux d'apprentissage 1e-4.
+2. **Fine-tuning** : 10 dernières couches dégelées, 8 epochs, taux d'apprentissage 1e-5.
 
 ```
-EfficientNetB0 (ImageNet) — couches gelées
-    ↓
-GlobalAveragePooling2D
-    ↓
-Dense(256, relu) → BatchNorm → Dropout(0.4)
-    ↓
-Dense(128, relu) → Dropout(0.3)
-    ↓
-Dense(29, softmax)
+EfficientNetB0 (ImageNet)
+    -> GlobalAveragePooling2D
+    -> Dense(256, relu) -> BatchNormalization -> Dropout(0.4)
+    -> Dense(128, relu) -> Dropout(0.3)
+    -> Dense(29, softmax)
 ```
 
-**Phase 1 — Feature Extraction** (10 epochs, lr=1e-4)  
-**Phase 2 — Fine-Tuning** (8 epochs, lr=1e-5, 10 dernières couches dégelées)
+## Lancer le projet en local
 
----
-
-## 🚀 Installation & Lancement
-
-### Prérequis
-- Python 3.10
-- GPU recommandé (CUDA 11.x)
-
-### Installation
+Prérequis : Python 3.11. Le modèle entraîné est inclus dans le dossier `saved_model/`.
 
 ```bash
-# Cloner le repo
-git clone https://github.com/ton-username/plantguard-ai.git
+git clone https://github.com/akbrejnev200-rgb/plantguard-ai.git
 cd plantguard-ai
-
-# Créer un environnement virtuel
 python -m venv venv
-venv\Scripts\activate  # Windows
-# source venv/bin/activate  # Linux/Mac
-
-# Installer les dépendances
+source venv/bin/activate        # Windows : venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-### Télécharger le modèle
-
-Le modèle (>100MB) n'est pas inclus dans le repo.  
-Télécharge-le depuis [Google Drive](LIEN_A_AJOUTER) et place le dossier `saved_model/` à la racine.
-
-```
-plantguard-ai/
-├── app.py
-├── requirements.txt
-├── README.md
-├── saved_model/        ← à télécharger séparément
-│   ├── saved_model.pb
-│   └── variables/
-├── training_curves.png
-└── confusion_matrix.png
-```
-
-### Lancer l'application
-
-```bash
 streamlit run app.py
 ```
 
-L'application s'ouvre sur `http://localhost:8501`
+L'application s'ouvre sur http://localhost:8501.
 
----
-
-## 📊 Dataset
-
-- **Source** : [PlantVillage Dataset (Updated)](https://www.kaggle.com/datasets/tushar5harma/plant-village-dataset-updated)
-- **Images** : 67 111 images
-- **Classes** : 29
-- **Split** : 70% train / 15% val / 15% test (stratifié)
-
----
-
-## 📁 Structure du Projet
+## Structure du projet
 
 ```
 plantguard-ai/
-├── app.py                  # Application Streamlit
-├── plant_disease_vscode.py # Script d'entraînement
-├── requirements.txt        # Dépendances
-├── training_curves.png     # Courbes d'entraînement
-├── confusion_matrix.png    # Matrice de confusion
-└── README.md
+├── app.py                  Application Streamlit
+├── saved_model/            Modèle entraîné (format SavedModel)
+├── class_names.json        Libellés des 29 classes
+├── requirements.txt        Dépendances
+├── training_curves.png     Courbes d'entraînement
+└── confusion_matrix.png    Matrice de confusion
 ```
 
----
+## Stack technique
 
-## 🔬 Résultats détaillés
-
-Les classes les plus difficiles sont les maladies de la tomate
-(Early Blight / Septoria / Late Blight) dont les symptômes visuels
-sont très similaires — même pour un expert humain.
-
-| Classe | F1-Score |
-|--------|----------|
-| Tomato — Early Blight | 0.95 |
-| Tomato — Septoria Leaf Spot | 0.96 |
-| Corn — Cercospora Leaf Spot | 0.96 |
-| Strawberry — Leaf Scorch | 1.00 |
-| Cherry — Powdery Mildew | 1.00 |
-
----
-
+Python, TensorFlow, Streamlit, Plotly, Pillow
